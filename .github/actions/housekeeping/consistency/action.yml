@@ -1,0 +1,26 @@
+name: Housekeeping - Consistency of the branches
+description: Check that the default branch of Moodle plugin repositories is a copy of their newest release branch and that the workflow files are the same on all branches
+
+inputs:
+  token:
+    description: The token to read the repositories with. By default, this is the token of the workflow run
+    required: false
+    default: ${{ github.token }}
+  config-file:
+    description: Path to the housekeeping configuration, relative to the workspace root
+    required: true
+  repositories:
+    description: The repositories to check, as owner/name and separated by spaces
+    required: false
+    default: ${{ github.repository }}
+
+runs:
+  using: composite
+  steps:
+    - name: Check the consistency of the branches
+      shell: bash
+      env:
+        GH_TOKEN: ${{ inputs.token }}
+        CONFIG_FILE: ${{ inputs.config-file }}
+        REPOSITORIES: ${{ inputs.repositories }}
+      run: python3 "$GITHUB_ACTION_PATH/consistency.py"

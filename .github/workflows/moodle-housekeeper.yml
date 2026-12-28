@@ -1,0 +1,169 @@
+name: Moodle Housekeeper
+
+on:
+  workflow_call:
+    inputs:
+      housekeeping-repository:
+        description: 'The repository which holds the housekeeping configuration, as owner/name. By default, this is the repository moodle-housekeeping of the owner of the calling repository.'
+        type: string
+        required: false
+        default: ''
+      housekeeping-ref:
+        description: 'The branch, tag or commit of the housekeeping repository to read the configuration from. By default, this is its default branch.'
+        type: string
+        required: false
+        default: ''
+      config-file:
+        description: 'Path to the housekeeping configuration within the housekeeping repository.'
+        type: string
+        required: false
+        default: housekeeping.yml
+
+jobs:
+  housekeeper:
+    name: Check the repository
+    runs-on: ubuntu-24.04
+    # This is meant for the case that someone else forks the plugin repository: The owner of such a fork does not
+    # have a housekeeping repository, so the run would just fail there.
+    # Please note that Github does not tell this case apart from a plugin repository of the organization which
+    # is itself a fork of another repository. Such a repository is skipped as well.
+    if: ${{ !github.event.repository.fork }}
+    permissions:
+      contents: read
+      issues: read
+      actions: write
+    env:
+      HOUSEKEEPING_REPOSITORY: ${{ inputs.housekeeping-repository || format('{0}/moodle-housekeeping', github.repository_owner) }}
+      CONFIG_FILE: housekeeping-config/${{ inputs.config-file }}
+
+    # Every check is a step of its own, so that the run shows at a glance which checks failed.
+    # A failed check does not keep the following checks from running.
+    # The checks of the content look at the default branch and at the release branches which the file
+    # moodle-plugin-ci.matrix/matrix.json marks as to be checked, regardless of the branch or tag which
+    # triggered the run. Scheduled runs only exist on the default branch, so this run covers all of them.
+    steps:
+      - name: Check out the housekeeping configuration
+        uses: actions/checkout@v6
+        with:
+          repository: ${{ env.HOUSEKEEPING_REPOSITORY }}
+          ref: ${{ inputs.housekeeping-ref }}
+          path: housekeeping-config
+          persist-credentials: false
+
+      - name: Start the report
+        id: start
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          # Whether the repository is private decides whether its settings are checked below.
+          PRIVATE="$(gh api "repos/$GITHUB_REPOSITORY" --jq .private)"
+          echo "private=$PRIVATE" >> "$GITHUB_OUTPUT"
+          {
+            echo "# Housekeeping report for $GITHUB_REPOSITORY"
+            echo
+            echo "The housekeeping configuration is taken from $HOUSEKEEPING_REPOSITORY."
+            echo
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Check the branches
+        if: ${{ !cancelled() && steps.start.outcome == 'success' }}
+        uses: moodle-an-hochschulen/moodle-workflows/.github/actions/housekeeping/branches@main
+        with:
+          config-file: ${{ env.CONFIG_FILE }}
+
+      - name: Check the consistency of the branches
+        if: ${{ !cancelled() && steps.start.outcome == 'success' }}
+        uses: moodle-an-hochschulen/moodle-workflows/.github/actions/housekeeping/consistency@main
+        with:
+          config-file: ${{ env.CONFIG_FILE }}
+
+      - name: Check the tags and the release information
+        if: ${{ !cancelled() && steps.start.outcome == 'success' }}
+        uses: moodle-an-hochschulen/moodle-workflows/.github/actions/housekeeping/tags@main
+        with:
+          config-file: ${{ env.CONFIG_FILE }}
+
+      - name: Check the releases
+        if: ${{ !cancelled() && steps.start.outcome == 'success' }}
+        uses: moodle-an-hochschulen/moodle-workflows/.github/actions/housekeeping/releases@main
+        with:
+          config-file: ${{ env.CONFIG_FILE }}
+
+      - name: Check README.md against its template
+        if: ${{ !cancelled() && steps.start.outcome == 'success' }}
+        uses: moodle-an-hochschulen/moodle-workflows/.github/actions/housekeeping/document@main
+        with:
+          config-file: ${{ env.CONFIG_FILE }}
+          document: README.md
+
+      - name: Check UPGRADE.md against its template
+        if: ${{ !cancelled() && steps.start.outcome == 'success' }}
+        uses: moodle-an-hochschulen/moodle-workflows/.github/actions/housekeeping/document@main
+        with:
+          config-file: ${{ env.CONFIG_FILE }}
+          document: UPGRADE.md
+
+      - name: Check SECURITY.md against its template
+        if: ${{ !cancelled() && steps.start.outcome == 'success' }}
+        uses: moodle-an-hochschulen/moodle-workflows/.github/actions/housekeeping/document@main
+        with:
+          config-file: ${{ env.CONFIG_FILE }}
+          document: SECURITY.md
+
+      - name: Check CHANGES.md against its template
+        if: ${{ !cancelled() && steps.start.outcome == 'success' }}
+        uses: moodle-an-hochschulen/moodle-workflows/.github/actions/housekeeping/document@main
+        with:
+          config-file: ${{ env.CONFIG_FILE }}
+          document: CHANGES.md
+
+      - name: Check the entries in CHANGES.md
+        if: ${{ !cancelled() && steps.start.outcome == 'success' }}
+        uses: moodle-an-hochschulen/moodle-workflows/.github/actions/housekeeping/changelog@main
+        with:
+          config-file: ${{ env.CONFIG_FILE }}
+
+      - name: Check the caller workflows
+        if: ${{ !cancelled() && steps.start.outcome == 'success' }}
+        uses: moodle-an-hochschulen/moodle-workflows/.github/actions/housekeeping/callers@main
+        with:
+          config-file: ${{ env.CONFIG_FILE }}
+
+      - name: Check the copied files
+        if: ${{ !cancelled() && steps.start.outcome == 'success' }}
+        uses: moodle-an-hochschulen/moodle-workflows/.github/actions/housekeeping/copies@main
+        with:
+          config-file: ${{ env.CONFIG_FILE }}
+
+      # The janitor, the central check of the organization, covers the settings of the public repositories only,
+      # so a private repository checks on its own what it is able to read of its settings.
+      - name: Check the repository settings
+        if: ${{ !cancelled() && steps.start.outputs.private == 'true' }}
+        uses: moodle-an-hochschulen/moodle-workflows/.github/actions/housekeeping/settings@main
+        with:
+          config-file: ${{ env.CONFIG_FILE }}
+          skip-unreadable: true
+
+      - name: Check the topics
+        if: ${{ !cancelled() && steps.start.outputs.private == 'true' }}
+        uses: moodle-an-hochschulen/moodle-workflows/.github/actions/housekeeping/topics@main
+        with:
+          config-file: ${{ env.CONFIG_FILE }}
+
+      - name: Check the issue labels
+        if: ${{ !cancelled() && steps.start.outputs.private == 'true' }}
+        uses: moodle-an-hochschulen/moodle-workflows/.github/actions/housekeeping/labels@main
+        with:
+          config-file: ${{ env.CONFIG_FILE }}
+
+      - name: Keep the scheduled workflow enabled
+        # Github disables scheduled workflows in public repositories after 60 days without repository activity.
+        # Enabling the calling workflow again on every scheduled run prevents this.
+        if: ${{ !cancelled() && github.event_name == 'schedule' }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+          WORKFLOW_REF: ${{ github.workflow_ref }}
+        run: |
+          WORKFLOW_PATH="${WORKFLOW_REF%@*}"
+          WORKFLOW_FILE="${WORKFLOW_PATH##*/}"
+          gh api -X PUT "repos/$GITHUB_REPOSITORY/actions/workflows/$WORKFLOW_FILE/enable"

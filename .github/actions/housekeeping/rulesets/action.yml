@@ -1,0 +1,25 @@
+name: Housekeeping - Rulesets and branch protection
+description: Check the rulesets for branches and tags of public Moodle plugin repositories against the housekeeping configuration and check that classic branch protection rules do not exist anymore
+
+inputs:
+  token:
+    description: The token to read the repositories with
+    required: true
+  config-file:
+    description: Path to the housekeeping configuration, relative to the workspace root
+    required: true
+  repositories:
+    description: The repositories to check, as owner/name and separated by spaces
+    required: false
+    default: ${{ github.repository }}
+
+runs:
+  using: composite
+  steps:
+    - name: Check the rulesets and the branch protection
+      shell: bash
+      env:
+        GH_TOKEN: ${{ inputs.token }}
+        CONFIG_FILE: ${{ inputs.config-file }}
+        REPOSITORIES: ${{ inputs.repositories }}
+      run: python3 "$GITHUB_ACTION_PATH/rulesets.py"

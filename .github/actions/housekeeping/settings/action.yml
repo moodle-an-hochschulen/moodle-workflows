@@ -1,0 +1,31 @@
+name: Housekeeping - Repository settings
+description: Check the general settings of Moodle plugin repositories (features, merge options, default branch, description) against the housekeeping configuration
+
+inputs:
+  token:
+    description: The token to read the repositories with. By default, this is the token of the workflow run
+    required: false
+    default: ${{ github.token }}
+  config-file:
+    description: Path to the housekeeping configuration, relative to the workspace root
+    required: true
+  repositories:
+    description: The repositories to check, as owner/name and separated by spaces
+    required: false
+    default: ${{ github.repository }}
+  skip-unreadable:
+    description: Whether settings which the token is not able to read are skipped silently ("true") instead of being reported as not checkable ("false")
+    required: false
+    default: "false"
+
+runs:
+  using: composite
+  steps:
+    - name: Check the repository settings
+      shell: bash
+      env:
+        GH_TOKEN: ${{ inputs.token }}
+        CONFIG_FILE: ${{ inputs.config-file }}
+        REPOSITORIES: ${{ inputs.repositories }}
+        SKIP_UNREADABLE: ${{ inputs.skip-unreadable }}
+      run: python3 "$GITHUB_ACTION_PATH/settings.py"

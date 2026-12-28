@@ -1,42 +1,52 @@
 {
     "MOODLE_401_STABLE": {
         "php": ["7.4", "8.0", "8.1"],
-        "database": ["pgsql", "mariadb"]
+        "database": ["pgsql", "mariadb"],
+        "housekeeping": "none"
     },
     "MOODLE_402_STABLE": {
         "php": ["8.0", "8.1", "8.2"],
-        "database": ["pgsql", "mariadb"]
+        "database": ["pgsql", "mariadb"],
+        "housekeeping": "none"
     },
     "MOODLE_403_STABLE": {
         "php": ["8.0", "8.1", "8.2"],
-        "database": ["pgsql", "mariadb"]
+        "database": ["pgsql", "mariadb"],
+        "housekeeping": "none"
     },
     "MOODLE_404_STABLE": {
         "php": ["8.1", "8.2", "8.3"],
-        "database": ["pgsql", "mariadb"]
+        "database": ["pgsql", "mariadb"],
+        "housekeeping": "none"
     },
     "MOODLE_405_STABLE": {
         "php": ["8.1", "8.2", "8.3"],
-        "database": ["pgsql", "mariadb"]
+        "database": ["pgsql", "mariadb"],
+        "housekeeping": "security"
     },
     "MOODLE_500_STABLE": {
         "php": ["8.2", "8.3", "8.4"],
-        "database": ["pgsql", "mariadb"]
+        "database": ["pgsql", "mariadb"],
+        "housekeeping": "unsupported"
     },
     "MOODLE_501_STABLE": {
         "php": ["8.2", "8.3", "8.4"],
-        "database": ["pgsql", "mariadb"]
+        "database": ["pgsql", "mariadb"],
+        "housekeeping": "security"
     },
     "MOODLE_502_STABLE": {
         "php": ["8.3", "8.4"],
-        "database": ["pgsql", "mariadb"]
+        "database": ["pgsql", "mariadb"],
+        "housekeeping": "stable"
     },
     "MOODLE_503_STABLE": {
         "php": ["8.3", "8.4"],
-        "database": ["pgsql", "mariadb"]
+        "database": ["pgsql", "mariadb"],
+        "housekeeping": "stable"
     },
     "main": {
         "php": ["8.3", "8.4"],
-        "database": ["pgsql", "mariadb"]
+        "database": ["pgsql", "mariadb"],
+        "housekeeping": "development"
     }
 }

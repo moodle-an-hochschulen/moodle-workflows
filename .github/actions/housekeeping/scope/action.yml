@@ -1,0 +1,31 @@
+name: Housekeeping - Repositories
+description: Find the public Moodle plugin repositories of an organization which are under housekeeping and hand them over to the housekeeping checks
+
+inputs:
+  token:
+    description: The token to read the organization and its repositories with, normally the installation access token of the housekeeping Github App of the organization
+    required: true
+  config-file:
+    description: Path to the housekeeping configuration, relative to the workspace root
+    required: true
+  organization:
+    description: The name of the organization
+    required: false
+    default: ${{ github.repository_owner }}
+
+outputs:
+  repositories:
+    description: The repositories which are under housekeeping, as owner/name and separated by spaces
+    value: ${{ steps.scope.outputs.repositories }}
+
+runs:
+  using: composite
+  steps:
+    - name: Find the repositories which are under housekeeping
+      id: scope
+      shell: bash
+      env:
+        GH_TOKEN: ${{ inputs.token }}
+        CONFIG_FILE: ${{ inputs.config-file }}
+        ORG: ${{ inputs.organization }}
+      run: python3 "$GITHUB_ACTION_PATH/scope.py"

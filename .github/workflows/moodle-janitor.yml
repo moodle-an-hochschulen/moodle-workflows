@@ -1,0 +1,174 @@
+name: Moodle Janitor
+
+on:
+  workflow_call:
+    inputs:
+      environment:
+        description: 'Name of the environment in the calling repository which holds the HOUSEKEEPING_APP_CLIENT_ID variable and the HOUSEKEEPING_APP_PRIVATE_KEY secret.'
+        type: string
+        required: false
+        default: housekeeping
+      config-file:
+        description: 'Path to the housekeeping configuration in the calling repository.'
+        type: string
+        required: false
+        default: housekeeping.yml
+    secrets:
+      HOUSEKEEPING_APP_PRIVATE_KEY:
+        description: 'Private key of the housekeeping Github App of the organization. It has to be passed by the caller, even if it is stored as environment secret.'
+        required: false
+
+jobs:
+  janitor:
+    name: Check the repositories of the organization
+    runs-on: ubuntu-24.04
+    environment: ${{ inputs.environment }}
+    permissions:
+      contents: read
+      actions: write
+
+    # Every check is a step of its own, so that the run shows at a glance which checks failed.
+    # A failed check does not keep the following checks from running.
+    steps:
+      - name: Check the prerequisites
+        env:
+          ENVIRONMENT_NAME: ${{ inputs.environment }}
+          APP_CLIENT_ID: ${{ vars.HOUSEKEEPING_APP_CLIENT_ID }}
+          APP_PRIVATE_KEY: ${{ secrets.HOUSEKEEPING_APP_PRIVATE_KEY }}
+        run: |
+          if [ -z "$APP_CLIENT_ID" ]; then
+            echo "::error title=Moodle Janitor::The configuration variable HOUSEKEEPING_APP_CLIENT_ID is not set in the environment '$ENVIRONMENT_NAME'."
+            exit 1
+          fi
+          if [ -z "$APP_PRIVATE_KEY" ]; then
+            echo "::error title=Moodle Janitor::The secret HOUSEKEEPING_APP_PRIVATE_KEY is not set in the environment '$ENVIRONMENT_NAME' or is not passed by the caller workflow."
+            exit 1
+          fi
+
+      - name: Check out the housekeeping configuration
+        uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+
+      - name: Create an installation access token for the housekeeping Github App
+        id: app-token
+        uses: actions/create-github-app-token@v3
+        with:
+          client-id: ${{ vars.HOUSEKEEPING_APP_CLIENT_ID }}
+          private-key: ${{ secrets.HOUSEKEEPING_APP_PRIVATE_KEY }}
+          owner: ${{ github.repository_owner }}
+
+      - name: Find the repositories which are under housekeeping
+        id: scope
+        uses: moodle-an-hochschulen/moodle-workflows/.github/actions/housekeeping/scope@main
+        with:
+          token: ${{ steps.app-token.outputs.token }}
+          config-file: ${{ inputs.config-file }}
+
+      - name: Check the security configuration of the organization
+        if: ${{ !cancelled() && steps.scope.outputs.repositories != '' }}
+        uses: moodle-an-hochschulen/moodle-workflows/.github/actions/housekeeping/organization@main
+        with:
+          token: ${{ steps.app-token.outputs.token }}
+          config-file: ${{ inputs.config-file }}
+
+      - name: Check the repository settings
+        if: ${{ !cancelled() && steps.scope.outputs.repositories != '' }}
+        uses: moodle-an-hochschulen/moodle-workflows/.github/actions/housekeeping/settings@main
+        with:
+          token: ${{ steps.app-token.outputs.token }}
+          config-file: ${{ inputs.config-file }}
+          repositories: ${{ steps.scope.outputs.repositories }}
+
+      - name: Check the home page sections
+        if: ${{ !cancelled() && steps.scope.outputs.repositories != '' }}
+        uses: moodle-an-hochschulen/moodle-workflows/.github/actions/housekeeping/homepage@main
+        with:
+          token: ${{ steps.app-token.outputs.token }}
+          config-file: ${{ inputs.config-file }}
+          repositories: ${{ steps.scope.outputs.repositories }}
+
+      - name: Check the topics
+        if: ${{ !cancelled() && steps.scope.outputs.repositories != '' }}
+        uses: moodle-an-hochschulen/moodle-workflows/.github/actions/housekeeping/topics@main
+        with:
+          token: ${{ steps.app-token.outputs.token }}
+          config-file: ${{ inputs.config-file }}
+          repositories: ${{ steps.scope.outputs.repositories }}
+
+      - name: Check the Github Actions settings
+        if: ${{ !cancelled() && steps.scope.outputs.repositories != '' }}
+        uses: moodle-an-hochschulen/moodle-workflows/.github/actions/housekeeping/actions@main
+        with:
+          token: ${{ steps.app-token.outputs.token }}
+          config-file: ${{ inputs.config-file }}
+          repositories: ${{ steps.scope.outputs.repositories }}
+
+      - name: Check the security settings
+        if: ${{ !cancelled() && steps.scope.outputs.repositories != '' }}
+        uses: moodle-an-hochschulen/moodle-workflows/.github/actions/housekeeping/security@main
+        with:
+          token: ${{ steps.app-token.outputs.token }}
+          config-file: ${{ inputs.config-file }}
+          repositories: ${{ steps.scope.outputs.repositories }}
+
+      - name: Check the rulesets and the branch protection
+        if: ${{ !cancelled() && steps.scope.outputs.repositories != '' }}
+        uses: moodle-an-hochschulen/moodle-workflows/.github/actions/housekeeping/rulesets@main
+        with:
+          token: ${{ steps.app-token.outputs.token }}
+          config-file: ${{ inputs.config-file }}
+          repositories: ${{ steps.scope.outputs.repositories }}
+
+      - name: Check the access
+        if: ${{ !cancelled() && steps.scope.outputs.repositories != '' }}
+        uses: moodle-an-hochschulen/moodle-workflows/.github/actions/housekeeping/access@main
+        with:
+          token: ${{ steps.app-token.outputs.token }}
+          config-file: ${{ inputs.config-file }}
+          repositories: ${{ steps.scope.outputs.repositories }}
+
+      - name: Check the webhooks
+        if: ${{ !cancelled() && steps.scope.outputs.repositories != '' }}
+        uses: moodle-an-hochschulen/moodle-workflows/.github/actions/housekeeping/webhooks@main
+        with:
+          token: ${{ steps.app-token.outputs.token }}
+          config-file: ${{ inputs.config-file }}
+          repositories: ${{ steps.scope.outputs.repositories }}
+
+      - name: Check the issue labels
+        if: ${{ !cancelled() && steps.scope.outputs.repositories != '' }}
+        uses: moodle-an-hochschulen/moodle-workflows/.github/actions/housekeeping/labels@main
+        with:
+          token: ${{ steps.app-token.outputs.token }}
+          config-file: ${{ inputs.config-file }}
+          repositories: ${{ steps.scope.outputs.repositories }}
+
+      - name: Check the housekeeper workflows
+        if: ${{ !cancelled() && steps.scope.outputs.repositories != '' }}
+        uses: moodle-an-hochschulen/moodle-workflows/.github/actions/housekeeping/workflow@main
+        with:
+          token: ${{ steps.app-token.outputs.token }}
+          config-file: ${{ inputs.config-file }}
+          repositories: ${{ steps.scope.outputs.repositories }}
+
+      # Everyone who is able to change this workflow on a branch which the environment accepts is able to use the
+      # private key of the housekeeping Github App. So the repository which runs this workflow is checked as well.
+      - name: Check the protection of the housekeeping repository
+        if: ${{ !cancelled() && steps.scope.outputs.repositories != '' }}
+        uses: moodle-an-hochschulen/moodle-workflows/.github/actions/housekeeping/protection@main
+        with:
+          token: ${{ steps.app-token.outputs.token }}
+          environment: ${{ inputs.environment }}
+
+      - name: Keep the scheduled workflow enabled
+        # Github disables scheduled workflows in public repositories after 60 days without repository activity.
+        # Enabling the calling workflow again on every scheduled run prevents this.
+        if: ${{ !cancelled() && github.event_name == 'schedule' }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+          WORKFLOW_REF: ${{ github.workflow_ref }}
+        run: |
+          WORKFLOW_PATH="${WORKFLOW_REF%@*}"
+          WORKFLOW_FILE="${WORKFLOW_PATH##*/}"
+          gh api -X PUT "repos/$GITHUB_REPOSITORY/actions/workflows/$WORKFLOW_FILE/enable"

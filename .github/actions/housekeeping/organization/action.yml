@@ -1,0 +1,25 @@
+name: Housekeeping - Security configuration of the organization
+description: Check the code security configuration of an organization against the housekeeping configuration
+
+inputs:
+  token:
+    description: The token to read the organization with, normally the installation access token of the housekeeping Github App of the organization
+    required: true
+  config-file:
+    description: Path to the housekeeping configuration, relative to the workspace root
+    required: true
+  organization:
+    description: The name of the organization
+    required: false
+    default: ${{ github.repository_owner }}
+
+runs:
+  using: composite
+  steps:
+    - name: Check the security configuration of the organization
+      shell: bash
+      env:
+        GH_TOKEN: ${{ inputs.token }}
+        CONFIG_FILE: ${{ inputs.config-file }}
+        ORG: ${{ inputs.organization }}
+      run: python3 "$GITHUB_ACTION_PATH/organization.py"

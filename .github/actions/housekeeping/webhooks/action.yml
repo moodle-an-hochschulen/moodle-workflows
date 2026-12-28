@@ -1,0 +1,25 @@
+name: Housekeeping - Webhooks
+description: Check that Moodle plugin repositories do not have any webhook, if the housekeeping configuration forbids them
+
+inputs:
+  token:
+    description: The token to read the repositories with
+    required: true
+  config-file:
+    description: Path to the housekeeping configuration, relative to the workspace root
+    required: true
+  repositories:
+    description: The repositories to check, as owner/name and separated by spaces
+    required: false
+    default: ${{ github.repository }}
+
+runs:
+  using: composite
+  steps:
+    - name: Check the webhooks
+      shell: bash
+      env:
+        GH_TOKEN: ${{ inputs.token }}
+        CONFIG_FILE: ${{ inputs.config-file }}
+        REPOSITORIES: ${{ inputs.repositories }}
+      run: python3 "$GITHUB_ACTION_PATH/webhooks.py"

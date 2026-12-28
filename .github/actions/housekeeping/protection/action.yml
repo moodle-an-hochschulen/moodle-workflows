@@ -1,0 +1,25 @@
+name: Housekeeping - Protection of the housekeeping repository
+description: Check that the default branch of the repository which runs the moodle-janitor workflow may only be changed by admins and that the environment which holds the private key of the housekeeping Github App is restricted to this branch
+
+inputs:
+  token:
+    description: The token to read the repositories with
+    required: true
+  repositories:
+    description: The repositories to check, as owner/name and separated by spaces
+    required: false
+    default: ${{ github.repository }}
+  environment:
+    description: The name of the environment which holds the private key of the housekeeping Github App
+    required: true
+
+runs:
+  using: composite
+  steps:
+    - name: Check the protection of the housekeeping repository
+      shell: bash
+      env:
+        GH_TOKEN: ${{ inputs.token }}
+        REPOSITORIES: ${{ inputs.repositories }}
+        ENVIRONMENT: ${{ inputs.environment }}
+      run: python3 "$GITHUB_ACTION_PATH/protection.py"

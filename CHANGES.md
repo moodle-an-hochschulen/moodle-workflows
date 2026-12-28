@@ -6,6 +6,8 @@ Changes
 
 ### Rolling release
 
+* 2026-12-26 - Add the moodle-housekeeper workflow which lets a Moodle plugin repository check its branches, tags, release information, README.md, UPGRADE.md, CHANGES.md and caller workflows on its default branch and its release branches against the housekeeping configuration and the templates of its organization
+* 2026-12-26 - Add the moodle-janitor workflow which checks the settings of all public Moodle plugin repositories of an organization against a housekeeping configuration and reports every deviation
 * 2026-11-14 - Add the behat-webserver-workers parameter to serve the Behat site with several PHP web server worker processes, so that the site can make HTTP requests to its own wwwroot during a Behat scenario, resolves #28
 * 2026-10-08 - Add a Plugin Codebase Completeness Checker step to the static checks which fails if the plugin lacks version.php, its English language file, its privacy provider or COPYING.txt and which optionally requires the CHANGES.md, README.md and UPGRADE.md files as well, resolves #12
 * 2026-10-08 - Add a Language Pack Checker step which warns about language packs other than English, resolves #12

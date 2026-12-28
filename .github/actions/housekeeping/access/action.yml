@@ -1,0 +1,25 @@
+name: Housekeeping - Access
+description: Check the roles of the users and of the teams who are entered at Moodle plugin repositories against the housekeeping configuration
+
+inputs:
+  token:
+    description: The token to read the repositories with
+    required: true
+  config-file:
+    description: Path to the housekeeping configuration, relative to the workspace root
+    required: true
+  repositories:
+    description: The repositories to check, as owner/name and separated by spaces
+    required: false
+    default: ${{ github.repository }}
+
+runs:
+  using: composite
+  steps:
+    - name: Check the access
+      shell: bash
+      env:
+        GH_TOKEN: ${{ inputs.token }}
+        CONFIG_FILE: ${{ inputs.config-file }}
+        REPOSITORIES: ${{ inputs.repositories }}
+      run: python3 "$GITHUB_ACTION_PATH/access.py"
