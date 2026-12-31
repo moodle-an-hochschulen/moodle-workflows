@@ -6,6 +6,8 @@ Changes
 
 ### Rolling release
 
+* 2026-12-31 - Move the Pull request content checker from the static checks into a pull request job of its own which runs once after the preflight job, also for pull requests without code changes, and which does not keep the code tests from running if it fails
+* 2026-12-31 - Skip expensive CI jobs for non-code-only changes with a bundled change detection action which compares pushes with the last successful run on the branch, which can be disabled with the skip-non-code-changes parameter or configuration variable and which considers the Markdown and text files in the root directory, the Markdown files and templates in the .github directory, the files in the docs directory and the images in the pix directory as non-code files by default, resolves #5
 * 2026-12-26 - Add the moodle-housekeeper workflow which lets a Moodle plugin repository check its branches, tags, release information, README.md, UPGRADE.md, CHANGES.md and caller workflows on its default branch and its release branches against the housekeeping configuration and the templates of its organization
 * 2026-12-26 - Add the moodle-janitor workflow which checks the settings of all public Moodle plugin repositories of an organization against a housekeeping configuration and reports every deviation
 * 2026-11-14 - Add the behat-webserver-workers parameter to serve the Behat site with several PHP web server worker processes, so that the site can make HTTP requests to its own wwwroot during a Behat scenario, resolves #28

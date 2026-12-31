@@ -141,6 +141,26 @@ on:
         type: boolean
         required: false
         default: true
+      skip-non-code-changes:
+        description: Skip the static checks, the runtime tests and the runtime verification if a push or pull request changes only files which match the non-code-paths patterns
+        type: boolean
+        required: false
+        default: true
+      non-code-paths:
+        description: Newline-separated patterns of files which do not require code tests, in .gitignore style with *, ? and ** (a pattern with a slash is relative to the repository root, a pattern without a slash matches files in all directories). Replaces the default list.
+        type: string
+        required: false
+        default: |
+          /*.md
+          /*.txt
+          /.github/*.md
+          /.github/ISSUE_TEMPLATE/*
+          /.github/PULL_REQUEST_TEMPLATE/*
+          /docs/**
+          /pix/**/*.png
+          /pix/**/*.svg
+          /pix/**/*.jpg
+          /pix/**/*.gif
     secrets:
       GENERIC_USERNAME_1:
         description: Generic secret to pass a username to the workflow, if needed
@@ -179,6 +199,8 @@ jobs:
       codebase-check-completeness: ${{ steps.resolve-inputs.outputs.codebase-check-completeness }}
       codebase-check-completeness-casesensitive: ${{ steps.resolve-inputs.outputs.codebase-check-completeness-casesensitive }}
       codebase-check-languagepacks: ${{ steps.resolve-inputs.outputs.codebase-check-languagepacks }}
+      code-changes: ${{ steps.detect-code-changes.outputs.code-changes }}
+      pull-request: ${{ steps.pull-request.outputs.pull-request }}
     steps:
       - name: Checkout calling plugin repository
         uses: actions/checkout@v6
@@ -292,6 +314,7 @@ jobs:
           INPUT_CODEBASE_CHECK_COMPLETENESS: ${{ inputs.codebase-check-completeness }}
           INPUT_CODEBASE_CHECK_COMPLETENESS_CASESENSITIVE: ${{ inputs.codebase-check-completeness-casesensitive }}
           INPUT_CODEBASE_CHECK_LANGUAGEPACKS: ${{ inputs.codebase-check-languagepacks }}
+          INPUT_SKIP_NON_CODE_CHANGES: ${{ inputs.skip-non-code-changes }}
           VAR_PHPCS_CONTINUE_ON_ERROR: ${{ vars.MOODLE_PLUGIN_CI_PHPCS_CONTINUE_ON_ERROR }}
           VAR_MUSTACHE_CONTINUE_ON_ERROR: ${{ vars.MOODLE_PLUGIN_CI_MUSTACHE_CONTINUE_ON_ERROR }}
           VAR_SCSS_DEPRECATIONS: ${{ vars.MOODLE_PLUGIN_CI_SCSS_DEPRECATIONS }}
@@ -299,6 +322,7 @@ jobs:
           VAR_CODEBASE_CHECK_COMPLETENESS: ${{ vars.MOODLE_PLUGIN_CI_CODEBASE_CHECK_COMPLETENESS }}
           VAR_CODEBASE_CHECK_COMPLETENESS_CASESENSITIVE: ${{ vars.MOODLE_PLUGIN_CI_CODEBASE_CHECK_COMPLETENESS_CASESENSITIVE }}
           VAR_CODEBASE_CHECK_LANGUAGEPACKS: ${{ vars.MOODLE_PLUGIN_CI_CODEBASE_CHECK_LANGUAGEPACKS }}
+          VAR_SKIP_NON_CODE_CHANGES: ${{ vars.MOODLE_PLUGIN_CI_SKIP_NON_CODE_CHANGES }}
         run: |
           # Usage: resolve <input name> <input value> <variable name> <variable value> <default value> <allowed values>
           # (the allowed values are given as a single space-separated string)
@@ -338,6 +362,29 @@ jobs:
           resolve codebase-check-completeness "$INPUT_CODEBASE_CHECK_COMPLETENESS" MOODLE_PLUGIN_CI_CODEBASE_CHECK_COMPLETENESS "$VAR_CODEBASE_CHECK_COMPLETENESS" standard "off standard extended"
           resolve codebase-check-completeness-casesensitive "$INPUT_CODEBASE_CHECK_COMPLETENESS_CASESENSITIVE" MOODLE_PLUGIN_CI_CODEBASE_CHECK_COMPLETENESS_CASESENSITIVE "$VAR_CODEBASE_CHECK_COMPLETENESS_CASESENSITIVE" true "true false"
           resolve codebase-check-languagepacks "$INPUT_CODEBASE_CHECK_LANGUAGEPACKS" MOODLE_PLUGIN_CI_CODEBASE_CHECK_LANGUAGEPACKS "$VAR_CODEBASE_CHECK_LANGUAGEPACKS" true "true false"
+          resolve skip-non-code-changes "$INPUT_SKIP_NON_CODE_CHANGES" MOODLE_PLUGIN_CI_SKIP_NON_CODE_CHANGES "$VAR_SKIP_NON_CODE_CHANGES" true "true false"
+
+      - name: Detect code changes
+        id: detect-code-changes
+        uses: moodle-an-hochschulen/moodle-workflows/.github/actions/detect-code-changes@main
+        with:
+          enabled: ${{ steps.resolve-inputs.outputs.skip-non-code-changes }}
+          plugin-dir: calling-repo
+          non-code-paths: ${{ inputs.non-code-paths }}
+
+      - name: Check for pull request
+        id: pull-request
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+        run: |
+          # The pull request checks job only runs for pull requests, its steps decide on their own if they are configured.
+          if [ "$EVENT_NAME" = "pull_request" ]; then
+            echo "This is a pull request, the pull request checks will be run."
+            echo "pull-request=true" >> $GITHUB_OUTPUT
+          else
+            echo "This is no pull request, the pull request checks will be skipped."
+            echo "pull-request=false" >> $GITHUB_OUTPUT
+          fi
 
       - name: Check for Mustache Lint upstream and baseline files
         id: mustache-lint-files
@@ -474,10 +521,32 @@ jobs:
           echo "Matrix for verify job:"
           echo "${{ steps.preflight-matrix.outputs.matrix-verify }}"
 
+  pull-request:
+    name: Pull request checks
+    runs-on: ubuntu-24.04
+    needs: preflight
+    if: ${{ needs.preflight.outputs.pull-request == 'true' }}
+
+    steps:
+      # The pr-check-waived-users parameter is no check of its own, it only exempts users from the other checks.
+      - name: Pull request content checker
+        uses: JJ/github-pr-contains-action@releases/v14
+        if: ${{ inputs.pr-check-diff-contains != '' || inputs.pr-check-diff-does-not-contain != '' || inputs.pr-check-body-contains != '' || inputs.pr-check-body-does-not-contain != '' || inputs.pr-check-files-changed != '' || inputs.pr-check-lines-changed != '' }}
+        with:
+          github-token: ${{ github.token }}
+          diffContains: ${{ inputs.pr-check-diff-contains }}
+          diffDoesNotContain: ${{ inputs.pr-check-diff-does-not-contain }}
+          bodyContains: ${{ inputs.pr-check-body-contains }}
+          bodyDoesNotContain: ${{ inputs.pr-check-body-does-not-contain }}
+          filesChanged: ${{ inputs.pr-check-files-changed }}
+          linesChanged: ${{ inputs.pr-check-lines-changed }}
+          waivedUsers: ${{ inputs.pr-check-waived-users }}
+
   static:
     name: Static checks
     runs-on: ubuntu-24.04
     needs: preflight
+    if: ${{ needs.preflight.outputs.code-changes == 'true' }}
 
     services:
       postgres:
@@ -551,19 +620,6 @@ jobs:
         if: ${{ !cancelled() }}
         continue-on-error: ${{ needs.preflight.outputs.phpcs-continue-on-error == 'true' }}
         run: moodle-plugin-ci phpcs --max-warnings ${{ inputs.phpcs-max-warnings }}
-
-      - name: Pull request content checker
-        uses: JJ/github-pr-contains-action@releases/v14
-        if: ${{ !cancelled() && github.event_name == 'pull_request' && (inputs.pr-check-diff-contains != '' || inputs.pr-check-diff-does-not-contain != '' || inputs.pr-check-body-contains != '' || inputs.pr-check-body-does-not-contain != '' || inputs.pr-check-files-changed != '' || inputs.pr-check-lines-changed != '' || inputs.pr-check-waived-users != '') }}
-        with:
-          github-token: ${{ github.token }}
-          diffContains: ${{ inputs.pr-check-diff-contains }}
-          diffDoesNotContain: ${{ inputs.pr-check-diff-does-not-contain }}
-          bodyContains: ${{ inputs.pr-check-body-contains }}
-          bodyDoesNotContain: ${{ inputs.pr-check-body-does-not-contain }}
-          filesChanged: ${{ inputs.pr-check-files-changed }}
-          linesChanged: ${{ inputs.pr-check-lines-changed }}
-          waivedUsers: ${{ inputs.pr-check-waived-users }}
 
       - name: Moodle PHPDoc Checker
         if: ${{ !cancelled() }}
@@ -672,6 +728,7 @@ jobs:
     name: Runtime tests
     runs-on: ubuntu-24.04
     needs: preflight
+    if: ${{ needs.preflight.outputs.code-changes == 'true' }}
     env:
       GENERIC_USERNAME_1: ${{ secrets.GENERIC_USERNAME_1 }}
       GENERIC_PASSWORD_1: ${{ secrets.GENERIC_PASSWORD_1 }}
@@ -1046,6 +1103,7 @@ jobs:
     name: Runtime verification
     runs-on: ubuntu-24.04
     needs: [preflight, run]
+    if: ${{ needs.preflight.outputs.code-changes == 'true' }}
     env:
       GENERIC_USERNAME_1: ${{ secrets.GENERIC_USERNAME_1 }}
       GENERIC_PASSWORD_1: ${{ secrets.GENERIC_PASSWORD_1 }}

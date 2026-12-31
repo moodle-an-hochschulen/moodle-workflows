@@ -1,0 +1,41 @@
+name: Detect code changes
+description: Check whether a push or pull request contains changes which require code tests
+
+inputs:
+  enabled:
+    description: Whether non-code changes may skip the code tests at all ("true" or "false"; if "false", code tests are always needed)
+    required: false
+    default: 'true'
+  plugin-dir:
+    description: Path to the plugin directory, relative to the workspace root
+    required: false
+    default: plugin
+  non-code-paths:
+    description: Newline-separated patterns of files which do not require code tests, in .gitignore style with *, ? and ** (a pattern with a slash is relative to the repository root, a pattern without a slash matches files in all directories; empty means every changed file requires tests)
+    required: false
+    default: ''
+
+outputs:
+  code-changes:
+    description: Whether code tests are needed ("true" or "false")
+    value: ${{ steps.detect.outputs.code-changes }}
+
+runs:
+  using: composite
+  steps:
+    - name: Detect code changes
+      id: detect
+      shell: bash
+      env:
+        ENABLED: ${{ inputs.enabled }}
+        PLUGIN_DIR: ${{ inputs.plugin-dir }}
+        NON_CODE_PATHS: ${{ inputs.non-code-paths }}
+        EVENT_NAME: ${{ github.event_name }}
+        REF_TYPE: ${{ github.ref_type }}
+        REF_NAME: ${{ github.ref_name }}
+        REPOSITORY: ${{ github.repository }}
+        WORKFLOW_REF: ${{ github.workflow_ref }}
+        BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+        GH_TOKEN: ${{ github.token }}
+      run: bash "$GITHUB_ACTION_PATH/detect-code-changes.sh"
