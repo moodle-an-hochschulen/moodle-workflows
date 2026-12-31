@@ -39,7 +39,7 @@ A comprehensive continuous integration workflow for Moodle plugins based on the 
 - **Behat web server workers** to serve the Behat site with several PHP web server processes, so that the site can make HTTP requests to its own wwwroot during a Behat scenario
 - **Flaky Behat scenario reporting** to print a warning and to keep the Behat faildump if scenarios failed in the first attempt and only passed in the automatic rerun
 - **Concurrency handling** to cancel running jobs if a new commit is pushed to the same branch
-- **Non-code change skipping** to skip expensive static and runtime jobs for empty diffs or changes limited to configurable exact file paths (README/CHANGES files by default), while keeping configured pull request content checks in preflight
+- **Non-code change skipping** to skip expensive static and runtime jobs for changes limited to configurable exact file paths (README/CHANGES files by default), while the pull request checks still run
 - **Consecutive runtime testing** where the code is initially tested with the highest PHP version and Postgres only and the full matrix is only tested if that initial test was successful with the goal to save ressources
 - **Additional services support** including Redis service for plugins that require caching or session storage as well as Docker Compose support for arbitrary backend services like LDAP containers
 - **Pull request content validation** to automatically check PR content for required or forbidden text patterns, enforce ticket references, limit PR size, and exempt specific users from checks
@@ -80,9 +80,33 @@ jobs:
 
 #### Skipping non-code changes
 
-For push and pull request events, preflight skips static checks, runtime tests, and runtime verification when the diff is empty or every changed file is in `non-code-paths`. Configured pull request content checks still run in preflight. Push events compare the before/after commits; pull requests compare the complete branch diff from the merge base.
+For push and pull request events, preflight skips static checks, runtime tests, and runtime verification when every changed file matches a pattern in `non-code-paths`. This behaviour is enabled by default and can be disabled with `skip-non-code-changes: false` in the caller workflow or organization-wide with the `MOODLE_PLUGIN_CI_SKIP_NON_CODE_CHANGES` configuration variable (see below). Configured pull request content checks still run in the pull request job. Pull requests compare the complete branch diff from the merge base. Pushes to a branch compare the pushed commit with the commit of the last successful push run of the calling workflow on this branch, not only with the commit before the push. This way, a push which changes only non-code files does not hide the code changes of an earlier push whose run failed or was cancelled because of the concurrency handling. The workflow runs are read with the token of the workflow run, which needs no additional permissions for public repositories.
 
-The default list contains only root-level `README`, `README.md`, `README.txt`, `CHANGES`, `CHANGES.md`, `CHANGES.txt`, and `CHANGES.html`. Configuration files, license files, nested documentation, and unknown paths run code tests unless explicitly listed by the caller.
+The default list contains these patterns:
+
+```
+/*.md
+/*.txt
+/.github/*.md
+/.github/ISSUE_TEMPLATE/*
+/.github/PULL_REQUEST_TEMPLATE/*
+/docs/**
+/pix/**/*.png
+/pix/**/*.svg
+/pix/**/*.jpg
+/pix/**/*.gif
+```
+
+These are the Markdown and text files in the root directory of the plugin (like `README.md`, `CHANGES.md`, `UPGRADE.md` or `COPYING.txt`), the Markdown files, issue templates and pull request templates in the `.github` directory (but not the workflows in `.github/workflows`), all files in the `docs` directory and its subdirectories, and the images in the `pix` directory and all its subdirectories. Files with these extensions in other directories (like the test fixtures in `tests/fixtures`), configuration files and all other files run code tests unless they are matched by a pattern of the caller.
+
+The patterns follow the style of `.gitignore` files. Technically, they are passed to git as [pathspecs with the glob magic](https://git-scm.com/docs/gitglossary) (see the entry "pathspec" there):
+
+- A pattern with a slash at the beginning or in the middle is relative to the repository root, e.g. `/*.md` matches `README.md`, but not `docs/usage.md`, and `docs/*.md` matches `docs/usage.md`.
+- A pattern without a slash matches files in all directories, e.g. `*.md` matches `README.md` and `docs/usage.md`.
+- `*` and `?` never match a slash, i.e. they match within a single directory level only. Character classes like `[ab]` are supported as well.
+- `**/` matches zero or more directories, e.g. `/pix/**/*.png` matches `pix/icon.png` and `pix/i/icon.png`. A trailing `/**` or a trailing slash matches everything below a directory, e.g. `/docs/**` and `/docs/` match `docs/usage.md` and `docs/img/screenshot.png`.
+- Negations with `!` are not supported.
+- The patterns are case-sensitive.
 
 Override the list in the caller workflow:
 
@@ -92,13 +116,20 @@ jobs:
     uses: moodle-an-hochschulen/moodle-workflows/.github/workflows/moodle-plugin-ci.yml@main
     with:
       non-code-paths: |
-        README.md
-        CHANGES.md
-        CONTRIBUTING.md
-        docs/usage.md
+        /*.md
+        /*.txt
+        /.github/*.md
+        /.github/ISSUE_TEMPLATE/*
+        /.github/PULL_REQUEST_TEMPLATE/*
+        /docs/**
+        /pix/**/*.png
+        /pix/**/*.svg
+        /pix/**/*.jpg
+        /pix/**/*.gif
+        /screenshots/**
 ```
 
-This replaces the defaults; include every path you want to skip. Paths are case-sensitive, relative to the repository root, and matched exactly (no glob patterns). Set `non-code-paths: ''` to run code tests for every non-empty diff. Empty diffs still skip code tests. Manual/repository dispatches, new-branch pushes without a before commit, and unavailable diffs run code tests. Renames check both the old and new paths.
+This replaces the defaults; include every pattern you want to skip. Set `non-code-paths: ''` to run code tests for every diff. Deleted files always run code tests, even if they match a pattern in `non-code-paths`, as the plugin might require them (e.g. `README.md` with `codebase-check-completeness: extended`). Empty diffs run code tests as well, so you can still push an empty commit to run the code tests again. Manual/repository dispatches, tag pushes, pushes to a branch without a successful run yet, unreadable workflow runs (e.g. in private repositories without the `actions: read` permission), and unavailable diffs run code tests. Renames check both the old and new paths.
 
 Unlike caller `paths-ignore`, this keeps the workflow running and produces successful preflight and skipped code-test checks for documentation-only changes.
 
@@ -381,7 +412,6 @@ jobs:
 | Parameter | Type | Required | Default | Configuration variable | Description |
 |-----------|------|----------|---------|------------------------|-------------|
 | `moodle-core-branch` | string | No | auto-detected | None | Run the tests on this Moodle core branch (if not provided, the branch will be auto-detected from current branch) |
-| `non-code-paths` | string | No | Root README/CHANGES files | None | Newline-separated exact repository-relative paths that do not require code tests; replaces the defaults. Empty disables file-based skipping. |
 | `plugin-dependencies` | string | No | - | None | List of plugin dependencies with repository and branch (use one dependency per line and separate repository and branch with a comma) |
 | `one-db-only` | boolean | No | false | None | Use only PostgreSQL database instead of all configured databases |
 | `max-parallel-verify` | number | No | unlimited | None | Maximum number of parallel jobs for the verify job (can be useful if you have really long running Behat tests and do not want to block too many runners at the same time) |
@@ -412,6 +442,8 @@ jobs:
 | `phpcs-max-warnings` | number | No | 0 | None | Number of warnings which are tolerated in the Moodle Code Checker (phpcs) step before it fails. |
 | `mustache-continue-on-error` | boolean | No | false | Supported | Continue on error for Mustache Lint |
 | `scss-deprecations` | boolean | No | true | Supported | Include SCSS deprecation warnings in Behat tests |
+| `skip-non-code-changes` | boolean | No | true | Supported | Skip the static checks, the runtime tests and the runtime verification if a push or pull request changes only files which match the `non-code-paths` patterns |
+| `non-code-paths` | string | No | Root Markdown and text files, `.github` templates and Markdown files, `docs` directory, `pix` images | None | Newline-separated patterns of files which do not require code tests, in `.gitignore` style with `*`, `?` and `**` (a pattern with a slash is relative to the repository root, a pattern without a slash matches files in all directories). Replaces the default list. |
 
 ### Organization-wide settings via configuration variables
 
@@ -426,6 +458,7 @@ Most parameters of this workflow are specific to a particular plugin and belong 
 | `codebase-check-completeness` | `MOODLE_PLUGIN_CI_CODEBASE_CHECK_COMPLETENESS` | standard |
 | `codebase-check-completeness-casesensitive` | `MOODLE_PLUGIN_CI_CODEBASE_CHECK_COMPLETENESS_CASESENSITIVE` | true |
 | `codebase-check-languagepacks` | `MOODLE_PLUGIN_CI_CODEBASE_CHECK_LANGUAGEPACKS` | true |
+| `skip-non-code-changes` | `MOODLE_PLUGIN_CI_SKIP_NON_CODE_CHANGES` | true |
 
 The effective value of each of these parameters is resolved in this order of precedence:
 
@@ -473,7 +506,7 @@ Use the `php-extensions` parameter to install additional PHP extensions needed b
 
 ### Pull request content validation
 
-The workflow supports automated pull request content validation using the [github-pr-contains-action](https://github.com/JJ/github-pr-contains-action) action by JJ. These checks run during the static analysis phase and only apply to pull requests. Please see JJ's documentation for additional details.
+The workflow supports automated pull request content validation using the [github-pr-contains-action](https://github.com/JJ/github-pr-contains-action) action by JJ. These checks only apply to pull requests and run in a pull request job of their own after the preflight job. This job runs only once per workflow run, independently of the static checks and the runtime tests, and it also runs for pull requests which contain non-code changes only. A failing check marks the pull request job as failed, but it does not keep the static checks and the runtime tests from running. Please see JJ's documentation for additional details.
 
 ### Plugin codebase completeness check
 
