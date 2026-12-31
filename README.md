@@ -889,7 +889,7 @@ With `workflow`, the newest release tag of each Moodle release has to be release
 * Github does not keep the runs of a workflow forever. So a tag without any run is only reported if the tag is not older than 90 days.
 * Only the newest release tag of each Moodle release is checked, older tags are not looked at.
 * Whether the release is really listed in the Moodle Marketplace afterwards is not checked.
-* In a private repository, this rule is skipped, as a private plugin is not published.
+* The rule only applies to a public repository whose plugin is published in the Moodle Marketplace. In a private repository and in a public repository whose plugin is not published there, it is skipped, as there is nothing to release. To learn whether a plugin is published, the step asks the Moodle Marketplace for the page of the plugin, like the comparison of `README.md` with its template does. If the Marketplace does not answer with a clear yes or no, the repository is reported as not checkable. The Marketplace is never asked for a private repository.
 
 ### How README.md, UPGRADE.md, SECURITY.md and CHANGES.md are compared with their templates
 

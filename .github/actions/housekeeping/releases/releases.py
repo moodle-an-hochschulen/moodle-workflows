@@ -5,6 +5,7 @@
 # * Changes which are listed as unreleased in CHANGES.md must not stay unreleased for longer than the
 #   configured number of days.
 # * The newest release tag of each Moodle release has to be released successfully by the release workflow.
+#   This only applies to a public repository whose plugin is published in the Moodle Marketplace.
 #
 # Both rules look at the default branch and at every release branch whose content is checked. The newest
 # release tag of a release branch is the newest tag of its Moodle release, e.g. the newest tag which starts
@@ -187,9 +188,18 @@ def check_releases(check, repo, max_days, workflow):
             check_unreleased(check, place, newest, max_days)
     if workflow is None:
         return
-    # A private repository is not published, so its tags are not expected to be released.
-    if repo.get('private'):
+    # Only a plugin which is published in the Moodle Marketplace is released there by the release workflow.
+    publication, status = check.publication(repo)
+    if publication == 'private':
         print('  The repository is private, so its release tags are not expected to be released.')
+        return
+    if publication == 'unpublished':
+        print('  The plugin is not published in the Moodle Marketplace, so its release tags are not expected to be released.')
+        return
+    if publication is None:
+        check.unverifiable(repo, 'The Moodle Marketplace did not tell whether the plugin is published there (%s), so it is '
+                           'not known whether its release tags are expected to be released.'
+                           % ('HTTP %s' % status if status else 'no answer'))
         return
     # The default branch shares its newest release tag with the newest release branch. The tag is looked at once,
     # and a finding is recorded for the release branch.
