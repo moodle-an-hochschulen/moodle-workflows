@@ -38,6 +38,8 @@ PUBLICATION_END = re.compile(r'==END (?:PUBLISHED|UNPUBLISHED|PRIVATE)==')
 PLACEHOLDER = re.compile(r'\[[^\]\n]*\](?!\()')
 # An image in a Markdown text, like a badge, written in Markdown or as HTML element.
 IMAGE = re.compile(r'!\[[^\]]*\]\([^)]*\)|<img\b[^>]*>', re.I)
+# The heading of the template section which says which themes a plugin supports. A theme does not need this section.
+THEME_SUPPORT_HEADING = 'Theme support'
 
 
 def normalize(text):
@@ -436,6 +438,10 @@ def check_document(check, place, path, template_path):
 
     # Find the template section of each section of the file.
     sections = template['sections']
+    # A theme does not have to say which themes it supports.
+    if plugin_type(name) == 'theme':
+        sections = [dict(section, optional=True) if section['heading'] == THEME_SUPPORT_HEADING else section
+                    for section in sections]
     found = {}
     sequence = []
     for heading, body in parts:

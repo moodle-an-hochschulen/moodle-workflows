@@ -912,7 +912,7 @@ For each file, the workflow checks:
 * that a text which is not compared for this reason still contains the paragraphs of the template which name the branch. This is how the workflow badge is checked: It is part of the individually written introduction, but it has to name the branch which the file is on. The paragraph of the file has to be exactly the one of the template, so further badges next to the workflow badge are not allowed.
 * that the introduction does not contain any image which the introduction of the template does not have. This is how a badge is found which was added in a paragraph of its own. If the paragraph with the badges itself is not the one of the template, this is reported once and its images are not listed again. Images in the sections are not looked at, as a section may show screenshots.
 
-In a theme repository, the files may say `this theme` and `the theme` where the template says `this plugin` and `the plugin`, in headings as well as in texts.
+In a theme repository, the files may say `this theme` and `the theme` where the template says `this plugin` and `the plugin`, in headings as well as in texts. Furthermore, the section `Theme support` of the template is optional in a theme repository, as it describes which themes a plugin supports and a theme does not have anything to say there.
 
 If one of the three files does not exist, the steps which check this file fail and report the missing file.
 
